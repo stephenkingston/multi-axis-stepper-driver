@@ -200,6 +200,9 @@ static const float cosine[NO_OF_RAMP_STEPS] = {
 volatile uint8_t previousMotionComplete = 1;
 volatile uint8_t speedFactor = 1;
 
+volatile uint8_t newCommandAvailable;
+StepperMotor motor[3];
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -217,10 +220,14 @@ void ramp(uint8_t rampCount, TIM_HandleTypeDef* timerHandle, volatile float scal
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
-void microsecondDelay()
+void microsecondDelay(void)
 {
-	for (int i = 0; i < 2; i++)
-	{}
+	/* ~1 µs at 72 MHz: 72 NOPs. Use __NOP() so the delay
+	   is not eliminated by the optimiser. */
+	for (int i = 0; i < 72; i++)
+	{
+		__NOP();
+	}
 }
 
 void setDirectionS0(int direction)
@@ -340,7 +347,9 @@ void setNextInterruptInterval(StepperMotor* motor)
 		}
 		else if (motor->targetCount - motor->currentCount < NO_OF_RAMP_STEPS)
 		{
-			motor->rampDownCount = abs(motor->targetCount - motor->currentCount);
+			motor->rampDownCount = (uint8_t)(abs(motor->targetCount - motor->currentCount));
+			if (motor->rampDownCount >= NO_OF_RAMP_STEPS)
+				motor->rampDownCount = NO_OF_RAMP_STEPS - 1;
 			ramp(motor->rampDownCount, motor->timerHandle, motor->scaleFactor);
 			motor->rampingDown = ACTIVATED;
 			motor->rampingUp = DEACTIVATED;
@@ -365,7 +374,9 @@ void setNextInterruptInterval(StepperMotor* motor)
 		}
 		else if (motor->currentCount >= (int)(abs(motor->targetCount)/2.0))
 		{
-			motor->rampDownCount = abs((motor->targetCount - motor->currentCount));
+			motor->rampDownCount = (uint8_t)(abs(motor->targetCount - motor->currentCount));
+			if (motor->rampDownCount >= NO_OF_RAMP_STEPS)
+				motor->rampDownCount = NO_OF_RAMP_STEPS - 1;
 			ramp(motor->rampDownCount, motor->timerHandle, motor->scaleFactor);
 			motor->rampingDown = ACTIVATED;
 			motor->rampingUp = DEACTIVATED;
@@ -381,7 +392,7 @@ void ramp(uint8_t rampCount, TIM_HandleTypeDef* timerHandle, volatile float scal
 	__HAL_TIM_SET_AUTORELOAD(timerHandle, nextCompareValue);
 }
 
-uint8_t max(volatile int* values)
+uint8_t maxIndex(volatile int* values)
 {
 	uint8_t max;
 	if (values[0] > values[1])
@@ -398,7 +409,7 @@ void setScaleFactors()
 {
 
 	volatile int values[3] = {motor[0].estDurationOfMovement, motor[1].estDurationOfMovement, motor[2].estDurationOfMovement};
-	uint8_t maxMotorIndex = max(&values[0]);
+	uint8_t maxMotorIndex = maxIndex(&values[0]);
 
 	/*
 	 * Perform check to ensure that Timer Compare Register does not overflow after scaling.
@@ -424,13 +435,20 @@ void setScaleFactors()
 float getDurationOfUninterruptedMovement(int numOfSteps)
 {
 	float duration = 0;
-	if (numOfSteps > 64)
+	if (numOfSteps <= 0)
 	{
-		duration = (2.0 * (float)TIME_CONSTANT[NO_OF_RAMP_STEPS - 1] / 1000.0) + (((float)numOfSteps - (2 *NO_OF_RAMP_STEPS)) * (float)MIN_INTERVAL/1000.0);
+		return 0.0f;
+	}
+	else if (numOfSteps > NO_OF_RAMP_STEPS)
+	{
+		duration = (2.0 * (float)TIME_CONSTANT[NO_OF_RAMP_STEPS - 1] / 1000.0)
+				 + (((float)numOfSteps - (2 * NO_OF_RAMP_STEPS)) * (float)MIN_INTERVAL / 1000.0);
 	}
 	else
 	{
-		duration = 2.0 * TIME_CONSTANT[(numOfSteps/2) - 1] / 1000;
+		int idx = (numOfSteps / 2) - 1;
+		if (idx < 0) idx = 0;
+		duration = 2.0f * TIME_CONSTANT[idx] / 1000.0f;
 	}
 
 	return duration;
@@ -486,7 +504,7 @@ uint8_t performDataValidation()
 			motor[i].direction = CLOCKWISE;
 			motor[i].setDirection(CLOCKWISE);
 		}
-		else if (motor->absolutePosition < motor->newAbsoluteTarget)
+		else if (motor[i].absolutePosition < motor[i].newAbsoluteTarget)
 		{
 			motor[i].newDirection = ANTICLOCKWISE;
 			motor[i].direction = ANTICLOCKWISE;
@@ -514,7 +532,6 @@ int main(void)
 {
   /* USER CODE BEGIN 1 */
 
-	programInit();
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -538,6 +555,8 @@ int main(void)
   MX_USB_DEVICE_Init();
 
   /* USER CODE BEGIN 2 */
+
+  programInit();
 
   /* USER CODE END 2 */
 

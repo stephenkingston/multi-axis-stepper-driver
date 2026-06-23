@@ -262,7 +262,7 @@ void TIM4_IRQHandler(void)
   HAL_TIM_IRQHandler(&htim4);
   /* USER CODE BEGIN TIM4_IRQn 1 */
 
-  if (motor[2].currentCount != motor[2].targetCount)
+  if (motor[2].currentCount < motor[2].targetCount)
   {
 	  motor[2].pulseFlag = 1;
   }
