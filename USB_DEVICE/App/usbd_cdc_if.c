@@ -284,7 +284,8 @@ static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
   USBD_CDC_SetRxBuffer(&hUsbDeviceFS, &Buf[0]);
   USBD_CDC_ReceivePacket(&hUsbDeviceFS);
 
-  for (uint8_t i = 0; i < *Len; i++)
+  uint32_t copyLen = (*Len < sizeof(receivedData)) ? *Len : sizeof(receivedData);
+  for (uint32_t i = 0; i < copyLen; i++)
   {
 	  receivedData[i] = Buf[i];
   }

@@ -38,7 +38,7 @@ extern "C" {
 /* Exported types ------------------------------------------------------------*/
 /* USER CODE BEGIN ET */
 #define PRESCALER 256.0
-volatile uint8_t newCommandAvailable;
+extern volatile uint8_t newCommandAvailable;
 
 typedef struct StepperMotor
 {
@@ -71,7 +71,7 @@ typedef struct StepperMotor
 
 }StepperMotor;
 
-StepperMotor motor[3];
+extern StepperMotor motor[3];
 
 /* USER CODE END ET */
 
